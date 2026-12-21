@@ -1,0 +1,176 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi import HTTPException
+from functools import lru_cache
+from pathlib import Path
+import json
+import os
+from dotenv import load_dotenv
+from groq import Groq
+from pydantic import BaseModel, Field
+from pypdf import PdfReader
+
+load_dotenv()
+my_api_key =os.getenv("GROQ_API_KEY")
+if not my_api_key:
+    raise ValueError("API key kaha hai bhai")
+
+client = Groq(api_key=my_api_key)
+model = "openai/gpt-oss-120b"
+app = FastAPI()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in os.getenv(
+        "PORTFOLIO_ORIGINS", "https://harshitaagrawal113.github.io"
+    ).split(",") if origin.strip()],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
+RESUME_PATH = Path(__file__).resolve().parent / "Harshita_Agrawal_Resume_2026.pdf"
+
+#pdf extraction
+def read_pdf(file_path:Path):
+    reader = PdfReader(file_path)
+    text = ""
+    for page in reader.pages:
+        page_text = page.extract_text()
+        if page_text:
+            text += page_text + '\n'
+    return text 
+
+
+class MAtchResult(BaseModel):
+    score:float
+    details:dict
+
+class Experience(BaseModel):
+    company:str|None=None
+    role:str|None=None
+    duration:str|None=None
+    discription:str|None=None
+    skills_used:list[str]=[]
+
+class Resume(BaseModel):
+    name:str|None=None
+    email:str|None=None
+    phone:str|None=None
+    total_experience_year:float|None=None
+    skills:list[str]=[]
+    experiences:list[Experience]=[]
+    education:list[str]=[]
+    projects:list[str]=[]
+    certifications:list[str]=[]
+ 
+resume_schema = Resume.model_json_schema()
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+
+def ask_Candidate(question:str,resume:Resume):
+    system_prompt = f"""
+  You are an AI assistant representing a job candidate.
+
+Below is everything you know about the candidate.
+
+{resume.model_dump_json(indent=2)}
+
+Rules:
+
+1. Answer only using this information.
+
+2. Never hallucinate.
+
+3. If information is unavailable,
+say
+
+"That's an interesting question. I haven't had the opportunity to explore this concept yet, so I wouldn't want to give you an inaccurate answer. However, I'm definitely interested in understanding it and learning more about it.."
+4. when the question is not similar to the skills but the context is same answer this "I haven't worked with this particular technology or concept yet. However, I'm familiar with related concepts, and I believe I can build an understanding of it with some hands-on exploration."
+
+5. Be professional.
+6. Answer as if HR is interviewing this candidate.
+"""
+    response = client.chat.completions.create(model=model,messages=[
+        {
+            "role":"system",
+            "content":system_prompt
+        },
+        {
+            "role":"user",
+            "content":question
+        }
+    ])
+    return response.choices[0].message.content
+
+#parsing resume
+
+def parse_resume(resume_text):
+    system_prompt = f"""
+    Extract information from the resume based on its meaning,
+    not only based on exact section headings.
+
+    Different resumes may use different headings.
+
+    For example:
+    - Experience
+    - Professional Experience
+    - Work History
+    - Employment
+    - Internships
+
+    These may all contain relevant experience.
+
+    Skills may also appear in the skills section, work experience,
+    internships or projects.
+
+    Return ONLY valid JSON matching this schema:
+
+    {resume_schema}
+
+    Important rules:
+    1. Do not invent information.
+    2. If a value is not available, return null.
+    3. If a list has no information, return an empty list.
+    4. Include internships inside experiences.
+    5. Extract skills mentioned across the entire resume.
+    """
+    user_prompt = f"""
+    Parse the following resume:
+
+    {resume_text}
+    """
+    message_system = {
+        "role": "system",
+        "content": system_prompt
+    }
+    message_user = {
+        "role": "user",
+        "content": user_prompt
+    }
+    messages=[message_system,message_user]
+    response_format = {
+    'type':'json_object'
+}
+    response = client.chat.completions.create(model=model,messages=messages,response_format=response_format)
+
+
+    raw_output = response.choices[0].message.content
+    data= json.loads(raw_output)
+    resume = Resume(**data)
+    return resume
+
+@lru_cache(maxsize=1)
+def candidate_resume():
+    return parse_resume(read_pdf(RESUME_PATH))
+
+@app.get("/")
+def home():
+    return {"message": "Hire Me AI is online"}
+
+@app.post("/chat")
+def chat(request:ChatRequest):
+    if not request.question.strip():
+        raise HTTPException(status_code=422, detail="Question cannot be blank")
+    try:
+        answer = ask_Candidate(request.question.strip(), candidate_resume())
+    except Exception:
+        raise HTTPException(status_code=503, detail="Assistant temporarily unavailable")
+    return {"answer": answer}
