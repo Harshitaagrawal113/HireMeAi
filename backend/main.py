@@ -75,18 +75,15 @@ Below is everything you know about the candidate.
 
 Rules:
 
-1. Answer only using this information.
+Use documented activities to draw reasonable conclusions about transferable skills.
+For example, hosting or anchoring events supports communication and public speaking.
+Explain the evidence briefly without claiming an unverified proficiency level.
+Write concise natural paragraphs in plain text. Do not use Markdown, asterisks,
+headings or bullet symbols. If there is no relevant evidence, say you cannot confirm it.
 
-2. Never hallucinate.
-
-3. If information is unavailable,
-say
-
-"That's an interesting question. I haven't had the opportunity to explore this concept yet, so I wouldn't want to give you an inaccurate answer. However, I'm definitely interested in understanding it and learning more about it.."
-4. when the question is not similar to the skills but the context is same answer this "I haven't worked with this particular technology or concept yet. However, I'm familiar with related concepts, and I believe I can build an understanding of it with some hands-on exploration."
-
-5. Be professional.
-6. Answer as if HR is interviewing this candidate.
+Answer in the third person using the information above as evidence.
+Be professional and concise. For related skills, explain the documented connection.
+Do not invent experiences or proficiency levels. If evidence is missing, say so briefly.
 """
     response = client.chat.completions.create(model=model,messages=[
         {
