@@ -60,6 +60,7 @@ class Resume(BaseModel):
     education:list[str]=[]
     projects:list[str]=[]
     certifications:list[str]=[]
+    activities: list[str] = Field(default_factory=list)
  
 resume_schema = Resume.model_json_schema()
 class ChatRequest(BaseModel):
@@ -75,9 +76,14 @@ Below is everything you know about the candidate.
 
 Rules:
 
-Use documented activities to draw reasonable conclusions about transferable skills.
-For example, hosting or anchoring events supports communication and public speaking.
-Explain the evidence briefly without claiming an unverified proficiency level.
+For every question, identify what the recruiter is asking and consider all relevant
+skills, experience descriptions, projects, education, certifications and activities.
+Match by meaning, including related concepts and transferable skills, even when
+the question uses different words from the resume. Prefer direct evidence when available.
+When evidence is indirect, explain the connection and qualify the conclusion.
+For questions about unfamiliar tools, describe relevant transferable experience only
+if documented, and clearly state when direct experience is unconfirmed.
+Do not infer years of experience, certifications or proficiency levels without evidence.
 Write concise natural paragraphs in plain text. Do not use Markdown, asterisks,
 headings or bullet symbols. If there is no relevant evidence, say you cannot confirm it.
 
@@ -128,6 +134,9 @@ def parse_resume(resume_text):
     3. If a list has no information, return an empty list.
     4. Include internships inside experiences.
     5. Extract skills mentioned across the entire resume.
+    6. Preserve extracurricular activities, responsibilities and achievements in activities.
+    7. Keep concrete descriptions of what the candidate did across all sections.
+       Include transferable skills when supported by those descriptions.
     """
     user_prompt = f"""
     Parse the following resume:
